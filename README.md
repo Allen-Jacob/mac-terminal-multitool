@@ -1,4 +1,4 @@
-# Multitool
+# Mac Terminal Multitool
 
 Un petit lanceur personnalisable pour le terminal macOS. Python 3.9 ou plus, sans bibliothèque supplémentaire.
 
@@ -11,13 +11,17 @@ Multitool
 2. Personnaliser      Ajouter, retirer ou réordonner mes raccourcis
 ```
 
+![Aperçu du menu Mac Terminal Multitool](docs/menu-preview.png)
+
+*Aperçu généré à partir du rendu du menu, avec la configuration publique.*
+
 Le grand logo vert apparaît si le terminal est assez grand. Aucun outil personnel n’est préconfiguré ou installé.
 
 ## Installation
 
 ```sh
-git clone https://github.com/Allen-Jacob/multitool.git
-cd multitool
+git clone https://github.com/Allen-Jacob/mac-terminal-multitool.git
+cd mac-terminal-multitool
 python3 multitool
 ```
 

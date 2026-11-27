@@ -85,9 +85,11 @@ def menu(screen, apps, heading):
                     pass
 
         roomy = h >= 22 and w >= 48
-        for y, text in enumerate(LOGO if roomy else ("Multitool",)):
+        for y, text in enumerate(LOGO if roomy else ("Mac Terminal Multitool",)):
             line(y, 1, text, green | curses.A_BOLD)
-        title = 6 if roomy else 2
+        if roomy:
+            line(5, 1, "MAC TERMINAL MULTITOOL", green | curses.A_BOLD)
+        title = 7 if roomy else 2
         items = [(i, app) for i, app in enumerate(apps, 1) if fold(query) in fold(app[0] + " " + app[1])]
         line(title, 1, f"{heading} · {len(items)}", green)
         top = title + 2
@@ -405,7 +407,7 @@ def home_entries(config):
 
 def main():
     global CONFIG_PATH
-    parser = argparse.ArgumentParser(description="Multitool : projets, outils et applications sur macOS.")
+    parser = argparse.ArgumentParser(description="Mac Terminal Multitool : lanceur personnalisable pour macOS.")
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--config", type=Path, help="Utiliser un autre fichier JSON")
     parser.add_argument("--check", action="store_true", help="Valider la configuration sans ouvrir le menu")

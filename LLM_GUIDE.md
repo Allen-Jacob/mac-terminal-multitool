@@ -1,4 +1,4 @@
-# Personnaliser Multitool avec un LLM
+# Personnaliser Mac Terminal Multitool avec un LLM
 
 ## Objectif
 
