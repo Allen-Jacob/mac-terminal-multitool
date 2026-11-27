@@ -4,6 +4,8 @@
 
 Transformer une demande comme « ajoute mon script et ouvre mon dossier de cours » en raccourcis directs. Modifier la configuration suffit généralement. Le menu public reste minimal ; les réglages personnels appartiennent à la configuration locale.
 
+Le lancement le plus simple après téléchargement du ZIP est un double-clic sur `Lancer.command`. Ce lanceur transmet aussi les arguments : `sh Lancer.command --config config.local.json`.
+
 ## Choisir le bon fichier
 
 Ordre de priorité réel :

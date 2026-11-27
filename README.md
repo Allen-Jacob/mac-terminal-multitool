@@ -1,11 +1,13 @@
 # Mac Terminal Multitool
 
+[![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-pour_macOS-2ea44f?style=for-the-badge&logo=apple)](https://github.com/Allen-Jacob/mac-terminal-multitool/archive/refs/heads/main.zip)
+
 Un petit lanceur personnalisable pour le terminal macOS. Python 3.9 ou plus, sans bibliothèque supplémentaire.
 
 Au premier lancement, le menu contient seulement :
 
 ```text
-Multitool
+Mac Terminal Multitool
 
 1. Ouvrir Documents   Ouvrir mon dossier Documents dans le Finder
 2. Personnaliser      Ajouter, retirer ou réordonner mes raccourcis
@@ -17,7 +19,18 @@ Multitool
 
 Le grand logo vert apparaît si le terminal est assez grand. Aucun outil personnel n’est préconfiguré ou installé.
 
-## Installation
+## Télécharger et lancer
+
+1. Clique sur **[Télécharger le ZIP](https://github.com/Allen-Jacob/mac-terminal-multitool/archive/refs/heads/main.zip)**.
+2. Décompresse le fichier et garde le dossier complet.
+3. Double-clique sur **Lancer.command** : le menu s’ouvre dans Terminal.
+4. Choisis **Personnaliser** pour ajouter tes raccourcis.
+
+Python 3.9 ou plus est requis. S’il manque, installe-le depuis le [site officiel de Python](https://www.python.org/downloads/macos/), puis relance le fichier. Aucun compte GitHub ni Git n’est nécessaire pour cette méthode.
+
+Si le Finder indique que le fichier n’est pas exécutable, ouvre Terminal dans le dossier téléchargé et lance `sh Lancer.command`.
+
+## Installation avec Git (facultative)
 
 ```sh
 git clone https://github.com/Allen-Jacob/mac-terminal-multitool.git
