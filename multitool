@@ -1,0 +1,461 @@
+#!/usr/bin/python3
+"""Lanceur d’applications macOS pour le terminal."""
+import argparse
+import json
+import curses
+import os
+from pathlib import Path
+import subprocess
+import sys
+import socket
+import signal
+import shutil
+from urllib.request import urlopen
+import time
+import unicodedata
+
+ROOTS = [
+    (Path("/Applications"), "Applications"),
+    (Path.home() / "Applications", "Mes applications"),
+    (Path("/System/Applications"), "macOS"),
+    (Path("/System/Library/CoreServices/Applications"), "Utilitaires macOS"),
+]
+
+LOGO = (
+    " __  __       _ _   _ _              _ ",
+    "|  \\/  |_   _| | |_(_) |_ ___   ___ | |",
+    "| |\\/| | | | | | __| | __/ _ \\ / _ \\| |",
+    "| |  | | |_| | | |_| | || (_) | (_) | |",
+    "|_|  |_|\\__,_|_|\\__|_|\\__\\___/ \\___/|_|",
+)
+
+
+def fold(value):
+    return "".join(c for c in unicodedata.normalize("NFD", value.casefold())
+                   if not unicodedata.combining(c))
+
+
+def applications():
+    entries = {}
+    for base, label in ROOTS:
+        for folder, dirs, files in os.walk(base):
+            for name in dirs.copy():
+                p = Path(folder, name)
+                if name.startswith(".") or name.endswith((".app", ".bundle", ".framework")):
+                    dirs.remove(name)
+                if name.startswith(".") or not name.endswith(".app"):
+                    continue
+                sub = p.parent.relative_to(base)
+                group = label if not sub.parts else f"{label} / {sub}"
+                entries.setdefault(os.path.realpath(p), (p.stem, group, p))
+    return sorted(entries.values(), key=lambda entry: (fold(entry[0]), entry[1]))
+
+
+MENU_POSITIONS = {}
+
+
+def menu(screen, apps, heading):
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
+    green = active = muted = 0
+    if curses.has_colors():
+        curses.start_color()
+        bg = curses.COLOR_BLACK
+        try:
+            curses.use_default_colors()
+            bg = -1
+        except curses.error:
+            pass
+        for i, color in enumerate((curses.COLOR_GREEN, curses.COLOR_CYAN, curses.COLOR_BLUE), 1):
+            curses.init_pair(i, color, bg)
+        green, active, muted = map(curses.color_pair, (1, 2, 3))
+    active |= curses.A_BOLD
+    pos, query, digits, searching = MENU_POSITIONS.get(heading, 0), "", "", False
+    while True:
+        h, w = screen.getmaxyx()
+        screen.erase()
+
+        def line(y, x, s, attr=0):
+            if 0 <= y < h and x < w - 1:
+                try:
+                    screen.addnstr(y, x, s, w - x - 1, attr)
+                except curses.error:
+                    pass
+
+        roomy = h >= 22 and w >= 48
+        for y, text in enumerate(LOGO if roomy else ("Multitool",)):
+            line(y, 1, text, green | curses.A_BOLD)
+        title = 6 if roomy else 2
+        items = [(i, app) for i, app in enumerate(apps, 1) if fold(query) in fold(app[0] + " " + app[1])]
+        line(title, 1, f"{heading} · {len(items)}", green)
+        top = title + 2
+        size = max(1, h - top - 4)
+        pos = max(0, min(pos, len(items) - 1))
+        page = pos // size * size
+        name_width = max(10, min(37, w // 2 - 5))
+        for offset, (number, (name, group, _)) in enumerate(items[page:page + size]):
+            selected = page + offset == pos
+            attr = active if selected else 0
+            prefix = f"{'➤' if selected else ' '} {number:>{len(str(len(apps)))}}. "
+            short = name if len(name) <= name_width or w < 48 else name[:name_width - 1] + "…"
+            line(top + offset, 1, prefix + short, attr)
+            if w >= 48:
+                line(top + offset, 3 + len(prefix) + name_width, group, attr or curses.A_DIM)
+        if not items:
+            line(top, 1, "Aucun résultat.")
+        if searching or query:
+            status = "Recherche › " + query
+        elif digits:
+            status = "Numéro › " + digits
+        else:
+            status = f"{pos + 1 if items else 0} / {len(items)}"
+        if items:
+            line(h - 3, 1, items[pos][1][1], curses.A_DIM)
+        line(h - 2, 1, status, active)
+        helptext = ("Entrée  Choisir   Échap  Effacer" if searching else
+                    "↑↓ Choisir  Entrée Valider  / Chercher  Échap Retour  Q Quitter")
+        line(h - 1, 1, helptext, muted | curses.A_BOLD)
+        screen.refresh()
+        key = screen.get_wch()
+        if key == curses.KEY_RESIZE:
+            continue
+        if key in ("\n", "\r", curses.KEY_ENTER):
+            if items and (not digits or str(items[pos][0]) == digits):
+                MENU_POSITIONS[heading] = pos
+                return items[pos][1][2]
+        elif key == "\x1b":
+            if not (searching or query or digits):
+                return None
+            searching, query, digits, pos = False, "", "", 0
+        elif key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+            if searching:
+                query, pos = query[:-1], 0
+            else:
+                digits = digits[:-1]
+                pos = next((j for j, (i, _) in enumerate(items) if str(i) == digits), pos)
+        elif key in (curses.KEY_UP, curses.KEY_DOWN, curses.KEY_PPAGE, curses.KEY_NPAGE):
+            pos += {curses.KEY_UP: -1, curses.KEY_DOWN: 1,
+                    curses.KEY_PPAGE: -size, curses.KEY_NPAGE: size}[key]
+            digits = ""
+        elif searching and isinstance(key, str) and key.isprintable():
+            query += key
+            pos = 0
+        elif key in ("q", "Q"):
+            return None
+        elif key == "/":
+            searching, digits = True, ""
+        elif isinstance(key, str) and key in "0123456789":
+            candidate = digits + key
+            if any(str(i).startswith(candidate) for i, _ in items):
+                digits = candidate
+                pos = next((j for j, (i, _) in enumerate(items) if str(i) == digits), pos)
+            else:
+                curses.beep()
+
+
+VERSION = "2.2.0"
+CONFIG_PATH = Path(os.environ.get("MULTITOOL_CONFIG", "~/.config/multitool/config.json")).expanduser()
+
+
+def load_config(path):
+    if not path.exists():
+        return {"projects_dir": "~/GitHub", "tools": [], "previews": {}}
+    with path.open() as stream:
+        config = json.load(stream)
+    if not isinstance(config, dict):
+        raise ValueError("La configuration doit être un objet JSON.")
+    if not isinstance(config.get("projects_dir", "~/GitHub"), str):
+        raise ValueError("projects_dir doit être un chemin.")
+    if not isinstance(config.get("tools", []), list):
+        raise ValueError("tools doit être une liste.")
+    for flag in ("show_documents", "show_projects", "show_applications"):
+        if flag in config and type(config[flag]) is not bool:
+            raise ValueError(f"{flag} doit être true ou false.")
+    for tool in config.get("tools", []):
+        if not isinstance(tool, dict) or not isinstance(tool.get("name"), str):
+            raise ValueError("Chaque outil doit avoir un nom.")
+        if "enabled" in tool and type(tool["enabled"]) is not bool:
+            raise ValueError("enabled doit être true ou false.")
+        validate_command(tool.get("command"))
+        if tool.get("cwd") is not None and not isinstance(tool["cwd"], str):
+            raise ValueError("cwd doit être un chemin.")
+        if not isinstance(tool.get("group", "Outils"), str) or not isinstance(tool.get("description", ""), str):
+            raise ValueError("Le groupe et la description doivent être du texte.")
+    previews = config.get("previews", {})
+    if not isinstance(previews, dict):
+        raise ValueError("previews doit être un objet JSON.")
+    for preview in previews.values():
+        if not isinstance(preview, dict):
+            raise ValueError("Chaque aperçu doit être un objet JSON.")
+        if "enabled" in preview and type(preview["enabled"]) is not bool:
+            raise ValueError("enabled doit être true ou false.")
+        validate_command(preview.get("command"))
+        if "name" in preview and not isinstance(preview["name"], str):
+            raise ValueError("Le nom de la prévisualisation doit être du texte.")
+        port = preview.get("port")
+        if type(port) is not int or not 1024 <= port <= 65535:
+            raise ValueError("Le port doit être un entier entre 1024 et 65535.")
+        if not isinstance(preview.get("marker"), str) or not preview["marker"]:
+            raise ValueError("Chaque aperçu doit définir marker pour reconnaître son serveur.")
+        health_path = preview.get("health_path", "/")
+        if not isinstance(health_path, str) or not health_path.startswith("/") or health_path.startswith("//"):
+            raise ValueError("health_path doit être un chemin local commençant par /.")
+    return config
+
+
+def validate_command(command):
+    if not isinstance(command, list) or not command or any(not isinstance(x, str) or not x for x in command):
+        raise ValueError('command doit être une liste, par exemple ["python3", "app.py"].')
+
+
+def command_args(command):
+    return [os.path.expanduser(part) for part in command]
+
+
+def executable(command):
+    first = command_args(command)[0]
+    return bool(shutil.which(first))
+
+
+def run_command(command, cwd=None):
+    if not executable(command):
+        raise OSError(f"Programme introuvable : {command[0]}. Vérifie son installation ou la configuration.")
+    return subprocess.run(command_args(command), cwd=cwd, check=True)
+
+
+def choose(entries, heading):
+    return curses.wrapper(menu, entries, heading)
+
+
+def project_list(config):
+    root = Path(config.get("projects_dir", "~/GitHub")).expanduser()
+    if not root.is_dir():
+        raise OSError(f"Dossier de projets introuvable : {root}. Modifie projects_dir dans la configuration.")
+    return [(p.name, str(p), p) for p in sorted(root.iterdir(), key=lambda p: fold(p.name))
+            if p.is_dir() and not p.name.startswith(".")]
+
+
+def preview_spec(project, config):
+    custom = config.get("previews", {}).get(project.name)
+    if custom:
+        return custom if custom.get("enabled", True) else None
+    if any((project / filename).exists() for filename in ("hugo.toml", "hugo.yaml", "hugo.yml", "config.toml")):
+        return {"command": ["hugo", "server", "--bind", "127.0.0.1", "--port", "1313", "--renderToMemory"],
+                "port": 1313, "marker": "<html"}
+    return None
+
+
+def stop_process(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait()
+
+
+def preview(project, spec):
+    url = f'http://127.0.0.1:{spec["port"]}/'
+    health_url = url.rstrip("/") + spec.get("health_path", "/")
+
+    def ready():
+        with urlopen(health_url, timeout=2) as response:
+            return response.status == 200 and spec["marker"].encode() in response.read(262144)
+
+    try:
+        connection = socket.create_connection(("127.0.0.1", spec["port"]), timeout=1)
+    except ConnectionRefusedError:
+        pass
+    else:
+        connection.close()
+        try:
+            recognized = ready()
+        except OSError:
+            recognized = False
+        if not recognized:
+            raise OSError(f'Port {spec["port"]} occupé par un autre service. Change le port dans la configuration.')
+        if spec.get("marker") == "<html":
+            raise OSError("Ce port sert déjà une page HTML. Configure un marker propre à ce site pour le reconnaître.")
+        run_command(["/usr/bin/open", url])
+        return
+    command = spec["command"]
+    if not executable(command):
+        raise OSError(f"Programme introuvable : {command[0]}.")
+    print(f"Démarrage de {project.name}…\n{url}\nCtrl+C : arrêter le serveur et revenir au projet.", flush=True)
+    proc = subprocess.Popen(command_args(command), cwd=project, start_new_session=True)
+    try:
+        deadline = time.monotonic() + 120
+        while True:
+            if proc.poll() is not None:
+                raise OSError(f"Le serveur a quitté avec le code {proc.returncode}.")
+            try:
+                if ready():
+                    break
+            except OSError:
+                pass
+            if time.monotonic() >= deadline:
+                raise OSError("Le serveur ne répond pas après deux minutes.")
+            time.sleep(0.25)
+        run_command(["/usr/bin/open", url])
+        if proc.wait():
+            raise OSError("Le serveur s’est arrêté avec une erreur.")
+    finally:
+        stop_process(proc)
+
+
+def pause():
+    input("Entrée pour continuer…")
+
+
+def guarded(action):
+    try:
+        action()
+    except KeyboardInterrupt:
+        print("\nRetour au menu.")
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"\nImpossible de terminer : {error}")
+        pause()
+
+
+def project_actions(project, config):
+    while True:
+        spec = preview_spec(project, config)
+        entries = [
+            ("Modifier le code", "Ouvrir le projet dans l’éditeur", "edit"),
+            ("Ouvrir un terminal", "Tape exit pour revenir au projet", "terminal"),
+            ("Prévisualiser", "Démarrer le serveur et ouvrir le navigateur" if spec else "Ajoute une entrée previews dans la configuration", "preview"),
+            ("Ouvrir dans le Finder", str(project), "finder"),
+            ("État Git", "Voir les fichiers modifiés et la branche courante", "git"),
+        ]
+        choice = choose(entries, f"Projets / {project.name}")
+        if choice is None:
+            return
+
+        def act():
+            if choice == "edit":
+                if shutil.which("code"):
+                    run_command(["code", str(project)])
+                else:
+                    run_command(["/usr/bin/open", str(project)])
+                    print("Dossier ouvert. Installe la commande code de VS Code pour ouvrir directement l’éditeur.")
+                    pause()
+            elif choice == "terminal":
+                print(f"{project}\nTape exit pour revenir à Multitool.")
+                run_command(["/bin/zsh", "-i"], cwd=project)
+            elif choice == "finder":
+                run_command(["/usr/bin/open", str(project)])
+            elif choice == "git":
+                run_command(["git", "status", "--short", "--branch"], cwd=project)
+                pause()
+            elif not spec:
+                print(f"Ajoute previews.{project.name} dans {CONFIG_PATH}. Voir le README pour un exemple.")
+                pause()
+            else:
+                preview(project, spec)
+        guarded(act)
+
+
+def browse_projects(config):
+    while True:
+        project = choose(project_list(config), "Projets / Choisir un projet")
+        if project is None:
+            return
+        project_actions(project, config)
+
+
+def edit_config():
+    if not CONFIG_PATH.exists():
+        example = Path(__file__).resolve().parent / "config.example.json"
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        if example.exists():
+            shutil.copyfile(example, CONFIG_PATH)
+        else:
+            CONFIG_PATH.write_text(json.dumps(load_config(CONFIG_PATH), indent=2) + "\n")
+    print(f"Configuration : {CONFIG_PATH}")
+    run_command(["/usr/bin/open", "-t", str(CONFIG_PATH)])
+    print("Enregistre tes modifications, puis appuie sur Entrée pour les charger.")
+    pause()
+
+
+def home_entries(config):
+    entries = []
+    if config.get("show_documents", True):
+        entries.append(("Ouvrir Documents", "Ouvrir mon dossier Documents dans le Finder", ("documents", None)))
+    entries.extend((tool["name"], tool.get("description", ""), ("tool", tool))
+                   for tool in config.get("tools", []) if tool.get("enabled", True))
+    if config.get("show_projects", False):
+        entries.append(("Mes projets", "Modifier, ouvrir un terminal ou prévisualiser", ("projects", None)))
+    if config.get("show_applications", False):
+        entries.append(("Mes applications", "Chercher et ouvrir une application du Mac", ("apps", None)))
+    for folder, spec in config.get("previews", {}).items():
+        if spec.get("enabled", True):
+            entries.append((spec.get("name", folder + " · serveur test"),
+                            "Démarrer le serveur et ouvrir le navigateur", ("preview", (folder, spec))))
+    entries.append(("Personnaliser", "Ajouter, retirer ou réordonner mes raccourcis", ("config", None)))
+    return entries
+
+
+def main():
+    global CONFIG_PATH
+    parser = argparse.ArgumentParser(description="Multitool : projets, outils et applications sur macOS.")
+    parser.add_argument("--version", action="version", version=VERSION)
+    parser.add_argument("--config", type=Path, help="Utiliser un autre fichier JSON")
+    parser.add_argument("--check", action="store_true", help="Valider la configuration sans ouvrir le menu")
+    args = parser.parse_args()
+    if args.config:
+        CONFIG_PATH = args.config.expanduser()
+    try:
+        config = load_config(CONFIG_PATH)
+    except (OSError, ValueError, TypeError, AttributeError) as error:
+        print(f"Configuration invalide : {error}\nFichier : {CONFIG_PATH}", file=sys.stderr)
+        return 1
+    if args.check:
+        print(f"Configuration valide · {len(config.get('tools', []))} outils · {CONFIG_PATH}")
+        return 0
+    if sys.platform != "darwin":
+        parser.error("Multitool utilise les applications et commandes de macOS.")
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        parser.error("Ouvre Multitool dans un terminal interactif.")
+    while True:
+        choice = choose(home_entries(config), "Mes outils")
+        if choice is None:
+            return 0
+        kind, payload = choice
+        def act():
+            nonlocal config
+            if kind == "documents":
+                run_command(["/usr/bin/open", str(Path.home() / "Documents")])
+            elif kind == "projects":
+                browse_projects(config)
+            elif kind == "apps":
+                app = choose(applications(), "Applications")
+                if app:
+                    run_command(["/usr/bin/open", str(app)])
+            elif kind == "tool":
+                cwd = Path(payload["cwd"]).expanduser() if payload.get("cwd") else None
+                run_command(payload["command"], cwd=cwd)
+                pause()
+            elif kind == "preview":
+                folder, spec = payload
+                root = Path(config.get("projects_dir", "~/GitHub")).expanduser()
+                preview(root / folder, spec)
+            else:
+                edit_config()
+                updated = load_config(CONFIG_PATH)
+                config = updated
+        guarded(act)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

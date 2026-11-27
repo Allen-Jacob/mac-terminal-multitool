@@ -1,0 +1,54 @@
+{
+  "projects_dir": "~/GitHub",
+  "show_documents": true,
+  "show_projects": false,
+  "show_applications": false,
+  "tools": [
+    {
+      "enabled": false,
+      "name": "Exemple · ouvrir un dossier",
+      "description": "Remplace le chemin puis active cet exemple",
+      "command": [
+        "/usr/bin/open",
+        "~/Documents/Mon dossier"
+      ]
+    },
+    {
+      "enabled": false,
+      "name": "Exemple · lancer un script Python",
+      "description": "Indique ton projet et ton script",
+      "command": [
+        "python3",
+        "app.py"
+      ],
+      "cwd": "~/GitHub/mon-outil"
+    },
+    {
+      "enabled": false,
+      "name": "Exemple · ouvrir un site",
+      "description": "Ouvrir une adresse dans le navigateur",
+      "command": [
+        "/usr/bin/open",
+        "https://example.com"
+      ]
+    }
+  ],
+  "previews": {
+    "mon-site": {
+      "enabled": false,
+      "name": "Exemple · serveur Hugo",
+      "command": [
+        "hugo",
+        "server",
+        "--bind",
+        "127.0.0.1",
+        "--port",
+        "1313",
+        "--renderToMemory"
+      ],
+      "port": 1313,
+      "health_path": "/",
+      "marker": "Le titre unique de mon site"
+    }
+  }
+}
