@@ -1,5 +1,11 @@
 # Mac Terminal Multitool
 
+[View project on my website →](https://jacoballen.ca/en/projects/multitool/)
+
+<a href="https://jacoballen.ca/en/projects/multitool/"><img src="https://jacoballen.ca/assets/projects/multitool/terminal.png" alt="Multitool terminal menu on macOS: tools, projects and preview servers." width="900"></a>
+
+*Screenshot of a customized menu; shortcuts can be configured.*
+
 [![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-pour_macOS-2ea44f?style=for-the-badge&logo=apple)](https://github.com/Allen-Jacob/mac-terminal-multitool/archive/refs/heads/main.zip)
 
 Un petit lanceur personnalisable pour le terminal macOS. Python 3.9 ou plus, sans bibliothèque supplémentaire.
