@@ -1,12 +1,20 @@
 # Mac Terminal Multitool
 
+## Télécharger la version prête à utiliser
+
+**[Télécharger Mac Terminal Multitool (.zip)](https://github.com/Allen-Jacob/mac-terminal-multitool/releases/latest/download/Mac-Terminal-Multitool-macOS.zip)** · [Notes de version](https://github.com/Allen-Jacob/mac-terminal-multitool/releases/tag/v0.1.0)
+
+Décompresse le ZIP, garde le dossier complet puis double-clique sur `Lancer.command`. Python 3.9 ou plus est requis. Si le fichier ne se lance pas depuis le Finder, ouvre Terminal dans le dossier et lance `sh Lancer.command`.
+
+Le fichier `SHA256SUMS.txt` de la release permet de vérifier le téléchargement avec `shasum -a 256 -c SHA256SUMS.txt`. Les archives « Source code » de GitHub restent disponibles pour le développement.
+
 [View project on my website →](https://jacoballen.ca/en/projects/multitool/)
 
 <a href="https://jacoballen.ca/en/projects/multitool/"><img src="https://jacoballen.ca/assets/projects/multitool/terminal.png" alt="Multitool terminal menu on macOS: tools, projects and preview servers." width="900"></a>
 
 *Screenshot of a customized menu; shortcuts can be configured.*
 
-[![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-pour_macOS-2ea44f?style=for-the-badge&logo=apple)](https://github.com/Allen-Jacob/mac-terminal-multitool/archive/refs/heads/main.zip)
+[![Télécharger pour macOS](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-pour_macOS-2ea44f?style=for-the-badge&logo=apple)](https://github.com/Allen-Jacob/mac-terminal-multitool/releases/latest/download/Mac-Terminal-Multitool-macOS.zip)
 
 Un petit lanceur personnalisable pour le terminal macOS. Python 3.9 ou plus, sans bibliothèque supplémentaire.
 
@@ -27,7 +35,7 @@ Le grand logo vert apparaît si le terminal est assez grand. Aucun outil personn
 
 ## Télécharger et lancer
 
-1. Clique sur **[Télécharger le ZIP](https://github.com/Allen-Jacob/mac-terminal-multitool/archive/refs/heads/main.zip)**.
+1. Clique sur **[Télécharger le ZIP](https://github.com/Allen-Jacob/mac-terminal-multitool/releases/latest/download/Mac-Terminal-Multitool-macOS.zip)**.
 2. Décompresse le fichier et garde le dossier complet.
 3. Double-clique sur **Lancer.command** : le menu s’ouvre dans Terminal.
 4. Choisis **Personnaliser** pour ajouter tes raccourcis.
